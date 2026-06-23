@@ -1,0 +1,12 @@
+streamlit
+kagglehub
+pandas
+numpy
+scikit-learn
+xgboost
+nltk
+anthropic
+python-dotenv
+matplotlib
+seaborn
+scipy

@@ -1,0 +1,30 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Models
+models/
+*.pkl
+*.pt
+*.bin
+*.safetensors
+
+# BERT output
+bert_finetuned/
+bert_logs/
+modef
+# Datasets
+data/raw/
+data/processed/
+
+# Streamlit cache
+.streamlit/
+
+# OS files
+.DS_Store
+
+venv/
