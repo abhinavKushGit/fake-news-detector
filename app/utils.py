@@ -4,14 +4,19 @@ from pathlib import Path
 
 import streamlit as st
 from scipy.sparse import hstack, csr_matrix
+import torch
+
+from transformers import (
+    BertTokenizerFast,
+    BertForSequenceClassification
+)
 
 MODEL_DIR = Path(__file__).parent.parent / "models"
 with open(MODEL_DIR / "logistic_regression.pkl", "rb") as f:
     lr_model = pickle.load(f)
 
 print("LR Classes:", lr_model.classes_)
-# Same stopword list used in notebook 02 (hardcoded here so the app
-# doesn't need an nltk download at startup -> faster cold start)
+
 STOPWORDS = {
     'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with',
     'is', 'are', 'was', 'were', 'be', 'been', 'has', 'have', 'had', 'that', 'this',
@@ -19,7 +24,6 @@ STOPWORDS = {
     'said', 'will', 'would', 'could', 'should', 's', 't', 're', 'll', 've', 'd'
 }
 
-# Must match the FEATURES list/order used when training XGBoost in notebook 03
 FEATURE_COLS = [
     'title_len', 'text_len', 'uppercase_ratio',
     'exclamation_count', 'question_count', 'caps_words', 'has_reuters'
@@ -70,6 +74,28 @@ def load_models():
         xgb_model = pickle.load(f)
     return tfidf, lr_model, xgb_model
 
+@st.cache_resource(show_spinner="Loading BERT...")
+def load_bert():
+
+    model_path = MODEL_DIR / "bert_final"
+
+    tokenizer = BertTokenizerFast.from_pretrained(
+        model_path
+    )
+
+    model = BertForSequenceClassification.from_pretrained(
+        model_path
+    )
+
+    device = torch.device(
+        "cuda" if torch.cuda.is_available() else "cpu"
+    )
+
+    model.to(device)
+    model.eval()
+
+    return tokenizer, model, device
+
 
 def predict_article(title, text, tfidf, lr_model, xgb_model, model_choice="Logistic Regression"):
     """
@@ -116,3 +142,46 @@ def explain_prediction(clean_nostop: str, tfidf, lr_model, top_n=10):
     ]
     contributions.sort(key=lambda x: abs(x[1]), reverse=True)
     return contributions[:top_n]
+
+def predict_article_bert(
+    title,
+    text,
+    tokenizer,
+    model,
+    device,
+    max_len=256
+):
+
+    article = f"{title} {text}"
+
+    enc = tokenizer(
+        article,
+        truncation=True,
+        padding='max_length',
+        max_length=max_len,
+        return_tensors='pt'
+    )
+
+    enc = {
+        k: v.to(device)
+        for k, v in enc.items()
+    }
+
+    with torch.no_grad():
+
+        outputs = model(**enc)
+
+        probs = torch.softmax(
+            outputs.logits,
+            dim=-1
+        )[0]
+
+    pred = torch.argmax(probs).item()
+
+    confidence = float(
+        probs[pred].item() * 100
+    )
+
+    label = "FAKE" if pred == 1 else "REAL"
+
+    return label, confidence
